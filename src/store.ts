@@ -1,0 +1,43 @@
+import { create } from 'zustand'
+import type { ShapeName } from './shapes'
+import Dexie, { type Table } from 'dexie'
+
+export type Tool = 'pen' | 'highlighter' | 'eraser' | 'hand' | 'text' | 'select'
+export type Stroke = { kind: 'pen' | 'highlighter' | 'shape' | 'text' | 'image'; src?: string; color: string; size: number; points: number[][]; text?: string }
+export type Suggestion = { original: Stroke; shape: Stroke; name: ShapeName }
+export type Editing = { x: number; y: number; left: number; top: number; size: number; px: number; color: string }
+
+const db = new Dexie('geoboard') as Dexie & { boards: Table<{ id: string; strokes: Stroke[] }> }
+db.version(1).stores({ boards: 'id' })
+
+type State = {
+  tool: Tool; color: string; size: number; lang: 'fr' | 'en'
+  strokes: Stroke[]; past: Stroke[][]; future: Stroke[][]
+  shapeMode: boolean; selected: Stroke | null; suggestion: Suggestion | null; editing: Editing | null
+  set: (p: Partial<State>) => void
+  commit: (next: Stroke[], previous?: Stroke[]) => void
+  undo: () => void; redo: () => void
+}
+const save = (strokes: Stroke[]) => void db.boards.put({ id: 'current', strokes }).catch(console.error)
+
+export const useBoard = create<State>((set, get) => ({
+  tool: 'pen', color: '#1b2a41', size: 4, lang: 'fr', strokes: [], past: [], future: [], shapeMode: false, selected: null, suggestion: null, editing: null,
+  set: (p) => set(p),
+  commit: (next, previous = get().strokes) => {
+    set({ strokes: next, past: [...get().past.slice(-99), previous], future: [] }); save(next)
+  },
+  undo: () => {
+    const { past, strokes, future } = get(), prev = past.at(-1)
+    if (!prev) return
+    set({ strokes: prev, past: past.slice(0, -1), future: [strokes, ...future] }); save(prev)
+  },
+  redo: () => {
+    const { past, strokes, future } = get(), [next, ...rest] = future
+    if (!next) return
+    set({ strokes: next, past: [...past, strokes], future: rest }); save(next)
+  },
+}))
+
+export const load = () => db.boards.get('current')
+  .then((b) => { if (b && !useBoard.getState().strokes.length) useBoard.setState({ strokes: b.strokes }) })
+  .catch(console.error)
