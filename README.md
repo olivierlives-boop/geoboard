@@ -1,4 +1,4 @@
-# GéoBoard V1 — sprint 4
+# GéoBoard V2 — étape 3 (points nommés, segment, compas, angles, milieu, perpendiculaire, parallèle)
 
     npm install
     npm run dev       # http://localhost:5173
