@@ -4,14 +4,14 @@ import Board from './Board'
 import { useBoard, visible, load, type Tool } from './store'
 import { exportPNG, exportSVG, font } from './draw'
 import { importFile, exportPDF } from './files'
-import { axes, curve } from './functions'
+import { axes, curve, tangent, asymptote } from './functions'
 import { view } from './Board'
 import './style.css'
 
 const T = {
-  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer la page', size: 'Épaisseur', select: 'Déplacer', color: 'Couleur et épaisseur', geometry: 'Géométrie', axes: 'Repère', fn: 'Courbe f(x)', badFn: 'Expression non reconnue. Exemples : 2x+1, x^2-3, sin(x), 1/x', prev: 'Page précédente', next: 'Page suivante', add: 'Nouvelle page', layer: 'Calque', show: 'Afficher', hide: 'Masquer', segment: 'Segment', compass: 'Compas', angle: 'Angle', hint: 'Touchez dans l’angle, près du sommet', point: 'Point', midpoint: 'Milieu', perpendicular: 'Perpendiculaire', parallel: 'Parallèle', hPoint: 'Touchez pour placer un point', hMid: 'Touchez un côté', hRef: 'Touchez le côté de référence', hThrough: 'Touchez le point de passage', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
+  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer la page', size: 'Épaisseur', select: 'Déplacer', color: 'Couleur et épaisseur', geometry: 'Géométrie', axes: 'Repère', fn: 'Courbe f(x)', tan: 'Tangente', asy: 'Asymptote', first: 'Tracez d’abord une courbe f(x).', askTan: 'Tangente au point d’abscisse :', askAsy: 'Équation (x = 2, y = 1 ou y = x+1) :', noTan: 'Pas de tangente traçable en ce point (hors domaine, hors cadre, point anguleux ou tangente verticale).', badAsy: 'Équation non reconnue ou droite hors du repère.', badFn: 'Expression non reconnue. Exemples : 2x+1, x^2-3, sin(x), 1/x', prev: 'Page précédente', next: 'Page suivante', add: 'Nouvelle page', layer: 'Calque', show: 'Afficher', hide: 'Masquer', segment: 'Segment', compass: 'Compas', angle: 'Angle', hint: 'Touchez dans l’angle, près du sommet', point: 'Point', midpoint: 'Milieu', perpendicular: 'Perpendiculaire', parallel: 'Parallèle', hPoint: 'Touchez pour placer un point', hMid: 'Touchez un côté', hRef: 'Touchez le côté de référence', hThrough: 'Touchez le point de passage', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
     line: 'une droite', circle: 'un cercle', ellipse: 'une ellipse', triangle: 'un triangle', rectangle: 'un rectangle', quad: 'un quadrilatère' },
-  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear page', size: 'Width', select: 'Move', color: 'Color and width', geometry: 'Geometry', axes: 'Axes', fn: 'Graph f(x)', badFn: 'Unknown expression. Examples: 2x+1, x^2-3, sin(x), 1/x', prev: 'Previous page', next: 'Next page', add: 'New page', layer: 'Layer', show: 'Show', hide: 'Hide', segment: 'Segment', compass: 'Compass', angle: 'Angle', hint: 'Tap inside the angle, near the vertex', point: 'Point', midpoint: 'Midpoint', perpendicular: 'Perpendicular', parallel: 'Parallel', hPoint: 'Tap to place a point', hMid: 'Tap a side', hRef: 'Tap the reference side', hThrough: 'Tap the point to pass through', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
+  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear page', size: 'Width', select: 'Move', color: 'Color and width', geometry: 'Geometry', axes: 'Axes', fn: 'Graph f(x)', tan: 'Tangent', asy: 'Asymptote', first: 'Graph a function f(x) first.', askTan: 'Tangent at x =', askAsy: 'Equation (x = 2, y = 1 or y = x+1):', noTan: 'No tangent can be drawn there (outside domain or frame, corner, or vertical tangent).', badAsy: 'Unknown equation or line outside the axes.', badFn: 'Unknown expression. Examples: 2x+1, x^2-3, sin(x), 1/x', prev: 'Previous page', next: 'Next page', add: 'New page', layer: 'Layer', show: 'Show', hide: 'Hide', segment: 'Segment', compass: 'Compass', angle: 'Angle', hint: 'Tap inside the angle, near the vertex', point: 'Point', midpoint: 'Midpoint', perpendicular: 'Perpendicular', parallel: 'Parallel', hPoint: 'Tap to place a point', hMid: 'Tap a side', hRef: 'Tap the reference side', hThrough: 'Tap the point to pass through', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
     line: 'a line', circle: 'a circle', ellipse: 'an ellipse', triangle: 'a triangle', rectangle: 'a rectangle', quad: 'a quadrilateral' },
 }
 const colors = ['#1b2a41', '#2456e6', '#d7263d', '#1b7f5b', '#f4b400']
@@ -77,6 +77,18 @@ function App() {
       s.commit([...s.strokes, ...(old ? [] : [frame]), ...lines])
     } catch { window.alert(t.badFn) }
   }
+  const straight = (kind: 'tangent' | 'asymptote') => {
+    const shown = [...visible(s.strokes, s.hidden)].reverse()
+    const frame = shown.find((k) => k.kind === 'axes'), graphed = shown.find((k) => k.label?.startsWith('f(x) = '))
+    if (!frame || (kind === 'tangent' && !graphed)) return window.alert(t.first)
+    const source = graphed?.label!.slice(7) ?? ''
+    const answer = window.prompt(kind === 'tangent' ? `f(x) = ${source}\n${t.askTan}` : t.askAsy, kind === 'tangent' ? '1' : 'x = 2')?.trim()
+    if (!answer) return
+    try {
+      const lines = kind === 'tangent' ? tangent(source, answer, frame, '#d7263d') : asymptote(answer, frame, '#1b7f5b')
+      s.commit([...s.strokes, ...lines])
+    } catch { window.alert(kind === 'tangent' ? t.noTan : t.badAsy) }
+  }
   return <>
     <div onPointerDown={() => setPanel(null)} className="stage"><Board /></div>
     <TextBox label={t.write} />
@@ -115,6 +127,8 @@ function App() {
         <button key={k} aria-pressed={s.tool === k} onClick={() => { setPanel(null); s.set({ tool: k }) }}>{t[k]}</button>)}
       <button onClick={run(() => graph(false))}>{t.axes}</button>
       <button onClick={run(() => graph(true))}>{t.fn}</button>
+      <button onClick={run(() => straight('tangent'))}>{t.tan}</button>
+      <button onClick={run(() => straight('asymptote'))}>{t.asy}</button>
     </div>}
     <div className="pager">
       <button disabled={!s.page} onClick={() => s.goto(s.page - 1)} aria-label={t.prev}>‹</button>

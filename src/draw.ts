@@ -50,9 +50,11 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, live = fals
   }
   if (s.kind === 'shape') {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.setLineDash(s.dash ? [8, 7] : [])
     ctx.beginPath()
     s.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
     ctx.stroke()
+    ctx.setLineDash([])
     ctx.fillStyle = s.color
     for (const [x, y] of s.anchors ?? []) { ctx.beginPath(); ctx.arc(x, y, s.size, 0, 7); ctx.fill() }
     if (s.label && s.labelAt) {
@@ -133,7 +135,7 @@ export function exportSVG(strokes: Stroke[]) {
       for (let i = end[1] - 32, n = -(end[1] - y) / 64 + 1; i > y; i -= 32, n++) if (n) nums.push(`<text x="${ox - 6}" y="${i + 4}" text-anchor="end">${n}</text>`)
       return `<path d="M${x} ${oy}H${end[0]}M${ox} ${end[1]}V${y}" stroke="${s.color}" stroke-width="${s.size}"/><g font-size="11" font-family="system-ui,sans-serif" fill="${s.color}">${nums.join('')}</g>`
     }
-    if (s.kind === 'shape') return `<polyline points="${list(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.size}" stroke-linecap="round" stroke-linejoin="round"/>` + (s.anchors ?? []).map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${s.size}" fill="${s.color}"/>`).join('')
+    if (s.kind === 'shape') return `<polyline points="${list(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.size}" stroke-linecap="round" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="8 7"' : ''}/>` + (s.anchors ?? []).map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${s.size}" fill="${s.color}"/>`).join('')
       + (s.label && s.labelAt ? `<text x="${s.labelAt[0]}" y="${s.labelAt[1]}" font-family="system-ui,sans-serif" font-size="${s.labelSize}" text-anchor="middle" dominant-baseline="middle" fill="${s.color}">${esc(s.label)}</text>` : '')
     return `<polygon points="${list(outlineOf(s))}" fill="${s.color}" fill-opacity="${s.kind === 'highlighter' ? 0.35 : 1}"/>`
   })

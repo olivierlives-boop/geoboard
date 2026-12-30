@@ -1,4 +1,4 @@
-# GéoBoard V2 — étape 5 (pages, repère et courbes, calques, points nommés, segment, compas, angles, milieu, perpendiculaire, parallèle)
+# GéoBoard V2 — étape 6 (tangentes, asymptotes, pages, repère et courbes, calques, points nommés, segment, compas, angles, milieu, perpendiculaire, parallèle)
 
     npm install
     npm run dev       # http://localhost:5173
