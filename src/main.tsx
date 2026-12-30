@@ -1,14 +1,15 @@
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Board from './Board'
-import { useBoard, load, type Tool } from './store'
+import { useBoard, visible, load, type Tool } from './store'
 import { exportPNG, exportSVG, font } from './draw'
 import { importFile, exportPDF } from './files'
 import './style.css'
 
 const T = {
-  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer tout', size: 'Épaisseur', select: 'Images', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
+  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer tout', size: 'Épaisseur', select: 'Déplacer', color: 'Couleur et épaisseur', geometry: 'Géométrie', layer: 'Calque', show: 'Afficher', hide: 'Masquer', segment: 'Segment', compass: 'Compas', angle: 'Angle', hint: 'Touchez dans l’angle, près du sommet', point: 'Point', midpoint: 'Milieu', perpendicular: 'Perpendiculaire', parallel: 'Parallèle', hPoint: 'Touchez pour placer un point', hMid: 'Touchez un côté', hRef: 'Touchez le côté de référence', hThrough: 'Touchez le point de passage', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
     line: 'une droite', circle: 'un cercle', ellipse: 'une ellipse', triangle: 'un triangle', rectangle: 'un rectangle', quad: 'un quadrilatère' },
-  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear all', size: 'Width', select: 'Images', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
+  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear all', size: 'Width', select: 'Move', color: 'Color and width', geometry: 'Geometry', layer: 'Layer', show: 'Show', hide: 'Hide', segment: 'Segment', compass: 'Compass', angle: 'Angle', hint: 'Tap inside the angle, near the vertex', point: 'Point', midpoint: 'Midpoint', perpendicular: 'Perpendicular', parallel: 'Parallel', hPoint: 'Tap to place a point', hMid: 'Tap a side', hRef: 'Tap the reference side', hThrough: 'Tap the point to pass through', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
     line: 'a line', circle: 'a circle', ellipse: 'an ellipse', triangle: 'a triangle', rectangle: 'a rectangle', quad: 'a quadrilateral' },
 }
 const colors = ['#1b2a41', '#2456e6', '#d7263d', '#1b7f5b', '#f4b400']
@@ -44,31 +45,73 @@ function ImageBar({ label }: { label: string }) {
   return <aside><button onClick={() => commit(strokes.filter((k) => k !== selected))}>{label}</button></aside>
 }
 
+const icons = {
+  pen: 'M4 20l4-1L19 8a2.8 2.8 0 0 0-4-4L4 15ZM13.5 5.5l4 4',
+  highlighter: 'M9 11l-4 4v3h6l3-3M9 11l7-7 5 5-7 7ZM4 22h16',
+  eraser: 'M7 20h13M4 16l9-11 7 6-8 9H8Z',
+  text: 'M5 7V5h14v2M12 5v14M9 19h6',
+  select: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  shapes: 'M7 3l5 8H2ZM17.5 12a4.5 4.5 0 1 0 .1 0ZM3 14h7v7H3Z',
+  undo: 'M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3',
+  redo: 'M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3',
+  geometry: 'M3 17L17 3l4 4L7 21ZM7 13l2 2M10 10l2 2M13 7l2 2',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+}
+const Icon = ({ name }: { name: keyof typeof icons }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>
+
 function App() {
   const s = useBoard(), t = T[s.lang]
+  const [panel, setPanel] = useState<'style' | 'menu' | 'geo' | null>(null)
+  const fail = () => window.alert(t.fail)
+  const run = (action: () => unknown) => () => { setPanel(null); Promise.resolve(action()).catch(fail) }
   return <>
-    <Board />
+    <div onPointerDown={() => setPanel(null)} className="stage"><Board /></div>
     <TextBox label={t.write} />
+    <header>
+      <div className="bar">
+        <button onClick={s.undo} disabled={!s.past.length} aria-label={t.undo}><Icon name="undo" /></button>
+        <button onClick={s.redo} disabled={!s.future.length} aria-label={t.redo}><Icon name="redo" /></button>
+      </div>
+      <div className="bar">
+        <button className="chip" aria-pressed={s.shapeMode} onClick={() => s.set(s.shapeMode ? { shapeMode: false, suggestion: null } : { shapeMode: true, tool: 'pen' })}><Icon name="shapes" />{t.shapes}</button>
+        <button onClick={() => setPanel(panel === 'menu' ? null : 'menu')} aria-label="Menu" aria-expanded={panel === 'menu'}><Icon name="more" /></button>
+      </div>
+    </header>
     <Proposal t={t} />
+    {!panel && (s.tool === 'angle' || s.tool === 'point' || s.tool === 'midpoint' || s.tool === 'perpendicular' || s.tool === 'parallel') &&
+      <aside>{s.tool === 'angle' ? t.hint : s.tool === 'point' ? t.hPoint : s.tool === 'midpoint' ? t.hMid : s.reference ? t.hThrough : t.hRef}</aside>}
     <ImageBar label={t.remove} />
-    <nav>
-      {(['pen', 'highlighter', 'eraser', 'text', 'select', 'hand'] as Tool[]).map((k) =>
-        <button key={k} aria-pressed={s.tool === k} onClick={() => s.set({ tool: k })}>{t[k]}</button>)}
-      <button aria-pressed={s.shapeMode} onClick={() => s.set(s.shapeMode ? { shapeMode: false, suggestion: null } : { shapeMode: true, tool: 'pen' })}>{t.shapes}</button>
-      {colors.map((c) => <button key={c} className="ink" style={{ background: c }} aria-label={c}
-        aria-pressed={s.color === c} onClick={() => s.set({ color: c })} />)}
-      <input type="range" min="2" max="14" value={s.size} aria-label={t.size} onChange={(e) => s.set({ size: +e.target.value })} />
-      <button onClick={s.undo} disabled={!s.past.length}>{t.undo}</button>
-      <button onClick={s.redo} disabled={!s.future.length}>{t.redo}</button>
-      <button onClick={() => s.strokes.length && s.commit([])}>{t.clear}</button>
+    {panel === 'menu' && <div className="sheet menu">
       <label className="file">{t.load}<input type="file" accept="image/*,application/pdf" onChange={(e) => {
         const file = e.target.files?.[0]; e.target.value = ''
-        if (file) importFile(file, t.page).catch(() => window.alert(t.fail))
+        if (file) run(() => importFile(file, t.page))()
       }} /></label>
-      <button onClick={() => exportPNG(s.strokes).catch(() => window.alert(t.fail))}>{t.png}</button>
-      <button onClick={() => exportSVG(s.strokes)}>{t.svg}</button>
-      <button onClick={() => exportPDF(s.strokes).catch(() => window.alert(t.fail))}>{t.pdf}</button>
-      <button onClick={() => s.set({ lang: s.lang === 'fr' ? 'en' : 'fr' })}>{s.lang === 'fr' ? 'English' : 'Français'}</button>
+      <button onClick={run(() => exportPNG(visible(s.strokes, s.hidden)))}>{t.png}</button>
+      <button onClick={run(() => exportPDF(visible(s.strokes, s.hidden)))}>{t.pdf}</button>
+      <button onClick={run(() => exportSVG(visible(s.strokes, s.hidden)))}>{t.svg}</button>
+      <button onClick={run(() => s.set({ lang: s.lang === 'fr' ? 'en' : 'fr' }))}>{s.lang === 'fr' ? 'English' : 'Français'}</button>
+      {[0, 1, 2].map((n) => <div className="layer" key={n}>
+        <button aria-pressed={s.layer === n} onClick={() => s.set({ layer: n, hidden: s.hidden.filter((h) => h !== n), selected: null, reference: null })}>{t.layer} {n + 1}</button>
+        <button disabled={s.layer === n} onClick={() => s.set({ hidden: s.hidden.includes(n) ? s.hidden.filter((h) => h !== n) : [...s.hidden, n], selected: null, reference: null })}>{s.hidden.includes(n) ? t.show : t.hide}</button>
+      </div>)}
+      <button className="danger" onClick={run(() => s.strokes.length && s.commit([]))}>{t.clear}</button>
+    </div>}
+    {panel === 'geo' && <div className="sheet geo">
+      {(['point', 'segment', 'compass', 'angle', 'midpoint', 'perpendicular', 'parallel'] as const).map((k) =>
+        <button key={k} aria-pressed={s.tool === k} onClick={() => { setPanel(null); s.set({ tool: k }) }}>{t[k]}</button>)}
+    </div>}
+    {panel === 'style' && <div className="sheet style">
+      <div>{colors.map((c) => <button key={c} className="ink" style={{ background: c }} aria-label={c}
+        aria-pressed={s.color === c} onClick={() => s.set({ color: c })} />)}</div>
+      <input type="range" min="2" max="14" value={s.size} aria-label={t.size} onChange={(e) => s.set({ size: +e.target.value })} />
+    </div>}
+    <nav className="bar">
+      {(['pen', 'highlighter', 'eraser', 'text', 'select'] as const).map((k) =>
+        <button key={k} aria-label={t[k]} title={t[k]} aria-pressed={s.tool === k} onClick={() => { setPanel(null); s.set({ tool: k }) }}><Icon name={k} /></button>)}
+      <button aria-label={t.geometry} title={t.geometry} aria-expanded={panel === 'geo'} aria-pressed={['point', 'segment', 'compass', 'angle', 'midpoint', 'perpendicular', 'parallel'].includes(s.tool)}
+        onClick={() => setPanel(panel === 'geo' ? null : 'geo')}><Icon name="geometry" /></button>
+      <button aria-label={t.color} aria-expanded={panel === 'style'} onClick={() => setPanel(panel === 'style' ? null : 'style')}>
+        <span className="dot" style={{ background: s.color }} /></button>
     </nav>
   </>
 }

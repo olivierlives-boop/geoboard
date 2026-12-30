@@ -39,6 +39,12 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, live = fals
     ctx.beginPath()
     s.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
     ctx.stroke()
+    ctx.fillStyle = s.color
+    for (const [x, y] of s.anchors ?? []) { ctx.beginPath(); ctx.arc(x, y, s.size, 0, 7); ctx.fill() }
+    if (s.label && s.labelAt) {
+      ctx.font = font(s.labelSize!); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText(s.label, s.labelAt[0], s.labelAt[1]); ctx.textAlign = 'start'
+    }
     return
   }
   let p = live ? undefined : cache.get(s)
@@ -102,7 +108,8 @@ export function exportSVG(strokes: Stroke[]) {
     const [[x, y], end] = s.points
     if (s.kind === 'image') return `<image href="${esc(s.src!)}" x="${x}" y="${y}" width="${end[0] - x}" height="${end[1] - y}"/>`
     if (s.kind === 'text') return `<text x="${x}" y="${y}" font-family="system-ui,sans-serif" font-size="${s.size}" dominant-baseline="middle" fill="${s.color}" xml:space="preserve">${esc(s.text ?? '')}</text>`
-    if (s.kind === 'shape') return `<polyline points="${list(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.size}" stroke-linecap="round" stroke-linejoin="round"/>`
+    if (s.kind === 'shape') return `<polyline points="${list(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.size}" stroke-linecap="round" stroke-linejoin="round"/>` + (s.anchors ?? []).map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${s.size}" fill="${s.color}"/>`).join('')
+      + (s.label && s.labelAt ? `<text x="${s.labelAt[0]}" y="${s.labelAt[1]}" font-family="system-ui,sans-serif" font-size="${s.labelSize}" text-anchor="middle" dominant-baseline="middle" fill="${s.color}">${esc(s.label)}</text>` : '')
     return `<polygon points="${list(outlineOf(s))}" fill="${s.color}" fill-opacity="${s.kind === 'highlighter' ? 0.35 : 1}"/>`
   })
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(' ')}" width="${box[2]}" height="${box[3]}"><rect x="${box[0]}" y="${box[1]}" width="100%" height="100%" fill="#fff"/>${body.join('')}</svg>`

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { useBoard, type Stroke } from './store'
+import { useBoard, visible, type Stroke } from './store'
 import { drawStroke, hits, loaded } from './draw'
+import { snap, figure, angleAt, edgeAt, namedPoint, through } from './geometry'
 import { recognize } from './shapes'
 
 export const view = { x: 0, y: 0, z: 1 }
@@ -13,13 +14,15 @@ export default function Board() {
     let live: Stroke | null = null, before: Stroke[] | null = null, drawer = -1, frame = 0, penSeen = false
     let drag: { id: Stroke; x: number; y: number; resize: boolean } | null = null
     const layer = document.createElement('canvas'), back = layer.getContext('2d')!
+    let downAt = { x: 0, y: 0 }
+    let origin: number[] | null = null
     let cached: Stroke[] | null = null, stamp = ''
 
     // le tableau validé est mis en cache : pendant un tracé, seul le trait en cours est redessiné
     const paint = () => {
       frame = 0
-      const d = devicePixelRatio, { strokes, selected, tool } = useBoard.getState()
-      const key = [view.x, view.y, view.z, c.width, c.height, d, loaded].join()
+      const d = devicePixelRatio, { strokes, selected, tool, reference, hidden, layer: active } = useBoard.getState()
+      const key = [view.x, view.y, view.z, c.width, c.height, d, loaded, `h${hidden}`].join()
       if (strokes !== cached || key !== stamp) {
         cached = strokes; stamp = key
         layer.width = c.width; layer.height = c.height
@@ -31,11 +34,15 @@ export default function Board() {
             for (let y = view.y % step; y < c.clientHeight; y += step) back.fillRect(x, y, 1.5, 1.5)
         }
         back.translate(view.x, view.y); back.scale(view.z, view.z)
-        strokes.forEach((s) => drawStroke(back, s))
+        visible(strokes, hidden).forEach((s) => drawStroke(back, s))
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(layer, 0, 0)
       ctx.setTransform(d * view.z, 0, 0, d * view.z, d * view.x, d * view.y)
       if (live) drawStroke(ctx, live, true)
+      if (reference) {
+        ctx.strokeStyle = '#f4b400'; ctx.lineWidth = 6 / view.z
+        ctx.beginPath(); ctx.moveTo(reference[0][0], reference[0][1]); ctx.lineTo(reference[1][0], reference[1][1]); ctx.stroke()
+      }
       if (tool === 'select' && selected && strokes.includes(selected)) {
         const [[x0, y0], [x1, y1]] = selected.points
         ctx.strokeStyle = ctx.fillStyle = '#2456e6'; ctx.lineWidth = 2 / view.z
@@ -43,6 +50,7 @@ export default function Board() {
         ctx.beginPath(); ctx.arc(x1, y1, 11 / view.z, 0, 7); ctx.fill()
       }
     }
+    const shown = () => visible(useBoard.getState().strokes, useBoard.getState().hidden)
     const redraw = () => { frame ||= requestAnimationFrame(paint) }
     const resize = () => { c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio; redraw() }
     const world = (e: PointerEvent) => [(e.offsetX - view.x) / view.z, (e.offsetY - view.y) / view.z, e.pointerType === 'pen' ? e.pressure : 0.5]
@@ -52,7 +60,8 @@ export default function Board() {
     }
     const erase = (e: PointerEvent) => {
       const [x, y] = world(e), { strokes } = useBoard.getState()
-      const next = strokes.filter((s) => !hits(s, x, y, 12 / view.z))
+      const { layer } = useBoard.getState() // la gomme n'agit que sur le calque actif
+      const next = strokes.filter((s) => (s.layer ?? 0) !== layer || !hits(s, x, y, 12 / view.z))
       if (next.length !== strokes.length) useBoard.setState({ strokes: next })
     }
     const finish = () => {
@@ -64,32 +73,34 @@ export default function Board() {
           shape: { ...live, kind: 'shape', points: found.points } } })
       }
       if (before && before !== s.strokes) s.commit(s.strokes, before)
-      live = null; before = null; drag = null; drawer = -1; redraw()
+      live = null; before = null; drag = null; origin = null; drawer = -1; redraw()
     }
     const down = (e: PointerEvent) => {
       c.setPointerCapture(e.pointerId)
+      downAt = { x: e.offsetX, y: e.offsetY }
       pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY })
       if (e.pointerType === 'pen') penSeen = true
       // deux doigts : on abandonne le trait et on zoome
       if (pointers.size > 1) {
-        if (e.pointerType === 'touch') { live = null; drag = null; if (before) useBoard.setState({ strokes: before }); before = null; drawer = -1; redraw() }
+        if (e.pointerType === 'touch') { live = null; drag = null; origin = null; if (before) useBoard.setState({ strokes: before }); before = null; drawer = -1; redraw() }
         return
       }
       const { tool, color, size, strokes } = useBoard.getState()
       // rejet de la paume : après un stylet, le doigt déplace seulement
       if (tool === 'hand' || e.button === 1 || (penSeen && e.pointerType === 'touch')) return
-      if (tool === 'text') return
+      if (['text', 'angle', 'point', 'midpoint', 'perpendicular', 'parallel'].includes(tool)) return
       drawer = e.pointerId
       if (tool === 'select') {
         const [x, y] = world(e), { selected } = useBoard.getState()
         const corner = selected && strokes.includes(selected) && Math.hypot(x - selected.points[1][0], y - selected.points[1][1]) < 22 / view.z
-        const target = corner ? selected : [...strokes].reverse().find((s) => s.kind === 'image'
+        const target = corner ? selected : shown().reverse().find((s) => s.kind === 'image'
           && x >= s.points[0][0] && x <= s.points[1][0] && y >= s.points[0][1] && y <= s.points[1][1]) ?? null
         useBoard.setState({ selected: target })
         if (!target) { drawer = -1; return } // hors image : on déplace le tableau
         before = strokes; drag = { id: target, x, y, resize: !!corner }
         return
       }
+      if (tool === 'segment' || tool === 'compass') { origin = snap(world(e), shown(), view.z); return }
       if (tool === 'eraser') { before = strokes; erase(e) }
       else { live = { kind: tool as 'pen' | 'highlighter', color, size: size / view.z, points: [world(e)] }; redraw() }
     }
@@ -98,7 +109,13 @@ export default function Board() {
       if (!prev) return
       const now = { x: e.offsetX, y: e.offsetY }
       if (e.pointerId === drawer) {
-        if (live) { for (const ev of e.getCoalescedEvents?.() ?? [e]) live.points.push(world(ev)); redraw() }
+        if (origin) {
+          const { tool, color, size, strokes, lang } = useBoard.getState(), end = snap(world(e), shown(), view.z)
+          live = Math.hypot(end[0] - origin[0], end[1] - origin[1]) > 8 / view.z
+            ? figure(tool as 'segment' | 'compass', origin, end, color, size, view.z, lang) : null
+          redraw()
+        }
+        else if (live) { for (const ev of e.getCoalescedEvents?.() ?? [e]) live.points.push(world(ev)); redraw() }
         else if (drag) {
           const [x, y] = world(e), [a, b] = drag.id.points, w = b[0] - a[0], h = b[1] - a[1]
           const dx = x - drag.x, dy = y - drag.y
@@ -121,9 +138,26 @@ export default function Board() {
     }
     const up = (e: PointerEvent) => {
       const tap = pointers.size === 1 && pointers.has(e.pointerId) && e.type === 'pointerup' && e.button === 0
+        && Math.hypot(e.offsetX - downAt.x, e.offsetY - downAt.y) < 10
       pointers.delete(e.pointerId)
       if (e.pointerId === drawer) return finish()
       const s = useBoard.getState()
+      if (tap && s.tool === 'angle') {
+        const mark = angleAt(world(e), shown(), view.z, s.color, s.size)
+        if (mark) s.commit([...s.strokes, mark])
+      }
+      if (tap) {
+        const p = world(e), add = (...k: Stroke[]) => s.commit([...s.strokes, ...k])
+        if (s.tool === 'point') add(namedPoint(snap(p, shown(), view.z), s.strokes, s.color, view.z))
+        if (s.tool === 'midpoint') {
+          const edge = edgeAt(p, shown(), view.z)
+          if (edge) add(namedPoint([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2], s.strokes, s.color, view.z))
+        }
+        if (s.tool === 'perpendicular' || s.tool === 'parallel') {
+          if (!s.reference) s.set({ reference: edgeAt(p, shown(), view.z) })
+          else { add(...through(s.tool, s.reference, snap(p, shown(), view.z), s.color, s.size, view.z)); s.set({ reference: null }) }
+        }
+      }
       if (tap && s.tool === 'text') {
         const px = 12 + s.size * 3, [x, y] = world(e)
         s.set({ editing: { x, y, left: e.offsetX, top: e.offsetY, px, size: px / view.z, color: s.color } })
