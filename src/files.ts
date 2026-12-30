@@ -44,15 +44,18 @@ export async function importFile(file: File, ask: string) {
   const images = s.strokes.filter((k) => k.kind === 'image')
   s.commit([...images, image, ...s.strokes.filter((k) => k.kind !== 'image')])
 }
-export async function exportPDF(strokes: Stroke[]) {
-  const c = await render(strokes)
-  if (!c) return
+export async function exportPDF(pages: Stroke[][]) {
   const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
-  const png = await pdf.embedPng(c.toDataURL('image/png'))
-  // A4, orientation selon le contenu, marge de 24 points
-  const [W, H] = c.width > c.height ? [842, 595] : [595, 842]
-  const k = Math.min((W - 48) / c.width, (H - 48) / c.height)
-  pdf.addPage([W, H]).drawImage(png, { x: (W - c.width * k) / 2, y: (H - c.height * k) / 2, width: c.width * k, height: c.height * k })
+  for (const strokes of pages) {
+    const c = await render(strokes)
+    if (!c) continue // page vide
+    const png = await pdf.embedPng(c.toDataURL('image/png'))
+    // A4, orientation selon le contenu, marge de 24 points
+    const [W, H] = c.width > c.height ? [842, 595] : [595, 842]
+    const k = Math.min((W - 48) / c.width, (H - 48) / c.height)
+    pdf.addPage([W, H]).drawImage(png, { x: (W - c.width * k) / 2, y: (H - c.height * k) / 2, width: c.width * k, height: c.height * k })
+  }
+  if (!pdf.getPageCount()) return
   download(new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' }), 'geoboard.pdf')
 }

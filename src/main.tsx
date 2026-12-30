@@ -4,12 +4,14 @@ import Board from './Board'
 import { useBoard, visible, load, type Tool } from './store'
 import { exportPNG, exportSVG, font } from './draw'
 import { importFile, exportPDF } from './files'
+import { axes, curve } from './functions'
+import { view } from './Board'
 import './style.css'
 
 const T = {
-  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer tout', size: 'Épaisseur', select: 'Déplacer', color: 'Couleur et épaisseur', geometry: 'Géométrie', layer: 'Calque', show: 'Afficher', hide: 'Masquer', segment: 'Segment', compass: 'Compas', angle: 'Angle', hint: 'Touchez dans l’angle, près du sommet', point: 'Point', midpoint: 'Milieu', perpendicular: 'Perpendiculaire', parallel: 'Parallèle', hPoint: 'Touchez pour placer un point', hMid: 'Touchez un côté', hRef: 'Touchez le côté de référence', hThrough: 'Touchez le point de passage', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
+  fr: { pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir', png: 'Exporter PNG', clear: 'Effacer la page', size: 'Épaisseur', select: 'Déplacer', color: 'Couleur et épaisseur', geometry: 'Géométrie', axes: 'Repère', fn: 'Courbe f(x)', badFn: 'Expression non reconnue. Exemples : 2x+1, x^2-3, sin(x), 1/x', prev: 'Page précédente', next: 'Page suivante', add: 'Nouvelle page', layer: 'Calque', show: 'Afficher', hide: 'Masquer', segment: 'Segment', compass: 'Compas', angle: 'Angle', hint: 'Touchez dans l’angle, près du sommet', point: 'Point', midpoint: 'Milieu', perpendicular: 'Perpendiculaire', parallel: 'Parallèle', hPoint: 'Touchez pour placer un point', hMid: 'Touchez un côté', hRef: 'Touchez le côté de référence', hThrough: 'Touchez le point de passage', remove: 'Supprimer l’image', svg: 'Exporter SVG', shapes: 'Dessiner', load: 'Importer', pdf: 'Exporter PDF', page: 'Page à importer', fail: 'Impossible de traiter ce fichier.', text: 'Texte', write: 'Écrire ici', ask: 'Remplacer par', yes: 'Remplacer', no: 'Garder mon tracé',
     line: 'une droite', circle: 'un cercle', ellipse: 'une ellipse', triangle: 'un triangle', rectangle: 'un rectangle', quad: 'un quadrilatère' },
-  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear all', size: 'Width', select: 'Move', color: 'Color and width', geometry: 'Geometry', layer: 'Layer', show: 'Show', hide: 'Hide', segment: 'Segment', compass: 'Compass', angle: 'Angle', hint: 'Tap inside the angle, near the vertex', point: 'Point', midpoint: 'Midpoint', perpendicular: 'Perpendicular', parallel: 'Parallel', hPoint: 'Tap to place a point', hMid: 'Tap a side', hRef: 'Tap the reference side', hThrough: 'Tap the point to pass through', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
+  en: { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', hand: 'Move', undo: 'Undo', redo: 'Redo', png: 'Export PNG', clear: 'Clear page', size: 'Width', select: 'Move', color: 'Color and width', geometry: 'Geometry', axes: 'Axes', fn: 'Graph f(x)', badFn: 'Unknown expression. Examples: 2x+1, x^2-3, sin(x), 1/x', prev: 'Previous page', next: 'Next page', add: 'New page', layer: 'Layer', show: 'Show', hide: 'Hide', segment: 'Segment', compass: 'Compass', angle: 'Angle', hint: 'Tap inside the angle, near the vertex', point: 'Point', midpoint: 'Midpoint', perpendicular: 'Perpendicular', parallel: 'Parallel', hPoint: 'Tap to place a point', hMid: 'Tap a side', hRef: 'Tap the reference side', hThrough: 'Tap the point to pass through', remove: 'Delete image', svg: 'Export SVG', shapes: 'Draw', load: 'Import', pdf: 'Export PDF', page: 'Page to import', fail: 'This file could not be processed.', text: 'Text', write: 'Type here', ask: 'Replace with', yes: 'Replace', no: 'Keep my drawing',
     line: 'a line', circle: 'a circle', ellipse: 'an ellipse', triangle: 'a triangle', rectangle: 'a rectangle', quad: 'a quadrilateral' },
 }
 const colors = ['#1b2a41', '#2456e6', '#d7263d', '#1b7f5b', '#f4b400']
@@ -64,6 +66,17 @@ function App() {
   const [panel, setPanel] = useState<'style' | 'menu' | 'geo' | null>(null)
   const fail = () => window.alert(t.fail)
   const run = (action: () => unknown) => () => { setPanel(null); Promise.resolve(action()).catch(fail) }
+  const graph = (withCurve: boolean) => {
+    const source = withCurve ? window.prompt('f(x) =', 'x^2')?.trim() : ''
+    if (withCurve && !source) return
+    const center = [(innerWidth / 2 - view.x) / view.z, (innerHeight / 2 - view.y) / view.z]
+    const old = withCurve ? [...visible(s.strokes, s.hidden)].reverse().find((k) => k.kind === 'axes') : undefined
+    const frame = old ?? axes(center, '#64748b')
+    try {
+      const lines = source ? curve(source, frame, s.color, s.size) : []
+      s.commit([...s.strokes, ...(old ? [] : [frame]), ...lines])
+    } catch { window.alert(t.badFn) }
+  }
   return <>
     <div onPointerDown={() => setPanel(null)} className="stage"><Board /></div>
     <TextBox label={t.write} />
@@ -87,19 +100,28 @@ function App() {
         if (file) run(() => importFile(file, t.page))()
       }} /></label>
       <button onClick={run(() => exportPNG(visible(s.strokes, s.hidden)))}>{t.png}</button>
-      <button onClick={run(() => exportPDF(visible(s.strokes, s.hidden)))}>{t.pdf}</button>
+      <button onClick={run(() => exportPDF(Array.from({ length: s.pages }, (_, n) =>
+        s.strokes.filter((k) => (k.page ?? 0) === n && !s.hidden.includes(k.layer ?? 0)))))}>{t.pdf}</button>
       <button onClick={run(() => exportSVG(visible(s.strokes, s.hidden)))}>{t.svg}</button>
       <button onClick={run(() => s.set({ lang: s.lang === 'fr' ? 'en' : 'fr' }))}>{s.lang === 'fr' ? 'English' : 'Français'}</button>
       {[0, 1, 2].map((n) => <div className="layer" key={n}>
         <button aria-pressed={s.layer === n} onClick={() => s.set({ layer: n, hidden: s.hidden.filter((h) => h !== n), selected: null, reference: null })}>{t.layer} {n + 1}</button>
         <button disabled={s.layer === n} onClick={() => s.set({ hidden: s.hidden.includes(n) ? s.hidden.filter((h) => h !== n) : [...s.hidden, n], selected: null, reference: null })}>{s.hidden.includes(n) ? t.show : t.hide}</button>
       </div>)}
-      <button className="danger" onClick={run(() => s.strokes.length && s.commit([]))}>{t.clear}</button>
+      <button className="danger" onClick={run(() => s.commit(s.strokes.filter((k) => (k.page ?? 0) !== s.page)))}>{t.clear}</button>
     </div>}
     {panel === 'geo' && <div className="sheet geo">
       {(['point', 'segment', 'compass', 'angle', 'midpoint', 'perpendicular', 'parallel'] as const).map((k) =>
         <button key={k} aria-pressed={s.tool === k} onClick={() => { setPanel(null); s.set({ tool: k }) }}>{t[k]}</button>)}
+      <button onClick={run(() => graph(false))}>{t.axes}</button>
+      <button onClick={run(() => graph(true))}>{t.fn}</button>
     </div>}
+    <div className="pager">
+      <button disabled={!s.page} onClick={() => s.goto(s.page - 1)} aria-label={t.prev}>‹</button>
+      <span>{s.page + 1} / {s.pages}</span>
+      <button disabled={s.page === s.pages - 1} onClick={() => s.goto(s.page + 1)} aria-label={t.next}>›</button>
+      <button onClick={() => s.goto(s.pages)} aria-label={t.add}>+</button>
+    </div>
     {panel === 'style' && <div className="sheet style">
       <div>{colors.map((c) => <button key={c} className="ink" style={{ background: c }} aria-label={c}
         aria-pressed={s.color === c} onClick={() => s.set({ color: c })} />)}</div>

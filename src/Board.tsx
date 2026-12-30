@@ -21,8 +21,8 @@ export default function Board() {
     // le tableau validé est mis en cache : pendant un tracé, seul le trait en cours est redessiné
     const paint = () => {
       frame = 0
-      const d = devicePixelRatio, { strokes, selected, tool, reference, hidden, layer: active } = useBoard.getState()
-      const key = [view.x, view.y, view.z, c.width, c.height, d, loaded, `h${hidden}`].join()
+      const d = devicePixelRatio, { strokes, selected, tool, reference, hidden, page } = useBoard.getState()
+      const key = [view.x, view.y, view.z, c.width, c.height, d, loaded, `h${hidden}`, `p${page}`].join()
       if (strokes !== cached || key !== stamp) {
         cached = strokes; stamp = key
         layer.width = c.width; layer.height = c.height
@@ -60,8 +60,8 @@ export default function Board() {
     }
     const erase = (e: PointerEvent) => {
       const [x, y] = world(e), { strokes } = useBoard.getState()
-      const { layer } = useBoard.getState() // la gomme n'agit que sur le calque actif
-      const next = strokes.filter((s) => (s.layer ?? 0) !== layer || !hits(s, x, y, 12 / view.z))
+      const { layer, page } = useBoard.getState() // la gomme n'agit que sur le calque actif
+      const next = strokes.filter((s) => (s.layer ?? 0) !== layer || (s.page ?? 0) !== page || !hits(s, x, y, 12 / view.z))
       if (next.length !== strokes.length) useBoard.setState({ strokes: next })
     }
     const finish = () => {
@@ -148,10 +148,10 @@ export default function Board() {
       }
       if (tap) {
         const p = world(e), add = (...k: Stroke[]) => s.commit([...s.strokes, ...k])
-        if (s.tool === 'point') add(namedPoint(snap(p, shown(), view.z), s.strokes, s.color, view.z))
+        if (s.tool === 'point') add(namedPoint(snap(p, shown(), view.z), shown(), s.color, view.z))
         if (s.tool === 'midpoint') {
           const edge = edgeAt(p, shown(), view.z)
-          if (edge) add(namedPoint([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2], s.strokes, s.color, view.z))
+          if (edge) add(namedPoint([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2], shown(), s.color, view.z))
         }
         if (s.tool === 'perpendicular' || s.tool === 'parallel') {
           if (!s.reference) s.set({ reference: edgeAt(p, shown(), view.z) })

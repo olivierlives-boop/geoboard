@@ -34,6 +34,20 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, live = fals
     ctx.fillText(s.text ?? '', s.points[0][0], s.points[0][1])
     return
   }
+  if (s.kind === 'axes') {
+    const [[x0, y0], [x1, y1]] = s.points, ox = (x0 + x1) / 2, oy = (y0 + y1) / 2
+    ctx.strokeStyle = ctx.fillStyle = s.color; ctx.lineWidth = s.size; ctx.font = font(11)
+    ctx.beginPath()
+    ctx.moveTo(x0, oy); ctx.lineTo(x1, oy); ctx.lineTo(x1 - 7, oy - 4); ctx.moveTo(x1, oy); ctx.lineTo(x1 - 7, oy + 4)
+    ctx.moveTo(ox, y1); ctx.lineTo(ox, y0); ctx.lineTo(ox - 4, y0 + 7); ctx.moveTo(ox, y0); ctx.lineTo(ox + 4, y0 + 7)
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'
+    for (let x = x0 + 32, n = -(x1 - x0) / 64 + 1; x < x1; x += 32, n++) if (n) { ctx.moveTo(x, oy - 3); ctx.lineTo(x, oy + 3); ctx.fillText(String(n), x, oy + 5) }
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
+    for (let y = y1 - 32, n = -(y1 - y0) / 64 + 1; y > y0; y -= 32, n++) if (n) { ctx.moveTo(ox - 3, y); ctx.lineTo(ox + 3, y); ctx.fillText(String(n), ox - 6, y) }
+    ctx.fillText('0', ox - 5, oy + 10)
+    ctx.stroke(); ctx.textAlign = 'start'
+    return
+  }
   if (s.kind === 'shape') {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = ctx.lineJoin = 'round'
     ctx.beginPath()
@@ -61,6 +75,10 @@ export function hits(s: Stroke, x: number, y: number, r: number) {
     return x >= tx - r && x <= tx + textWidth(s) + r && Math.abs(y - ty) <= s.size / 2 + r
   }
   if (s.kind === 'image') return false
+  if (s.kind === 'axes') {
+    const [[x0, y0], [x1, y1]] = s.points
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1 && (Math.abs(x - (x0 + x1) / 2) <= r || Math.abs(y - (y0 + y1) / 2) <= r)
+  }
   const reach = r + (s.kind === 'highlighter' ? s.size * 2.5 : s.size / 2)
   return s.points.some(([ax, ay], i) => {
     const [bx, by] = s.points[i + 1] ?? [ax, ay]
@@ -108,6 +126,13 @@ export function exportSVG(strokes: Stroke[]) {
     const [[x, y], end] = s.points
     if (s.kind === 'image') return `<image href="${esc(s.src!)}" x="${x}" y="${y}" width="${end[0] - x}" height="${end[1] - y}"/>`
     if (s.kind === 'text') return `<text x="${x}" y="${y}" font-family="system-ui,sans-serif" font-size="${s.size}" dominant-baseline="middle" fill="${s.color}" xml:space="preserve">${esc(s.text ?? '')}</text>`
+    if (s.kind === 'axes') {
+      const ox = (x + end[0]) / 2, oy = (y + end[1]) / 2
+      const nums = []
+      for (let i = x + 32, n = -(end[0] - x) / 64 + 1; i < end[0]; i += 32, n++) if (n) nums.push(`<text x="${i}" y="${oy + 14}" text-anchor="middle">${n}</text>`)
+      for (let i = end[1] - 32, n = -(end[1] - y) / 64 + 1; i > y; i -= 32, n++) if (n) nums.push(`<text x="${ox - 6}" y="${i + 4}" text-anchor="end">${n}</text>`)
+      return `<path d="M${x} ${oy}H${end[0]}M${ox} ${end[1]}V${y}" stroke="${s.color}" stroke-width="${s.size}"/><g font-size="11" font-family="system-ui,sans-serif" fill="${s.color}">${nums.join('')}</g>`
+    }
     if (s.kind === 'shape') return `<polyline points="${list(s.points)}" fill="none" stroke="${s.color}" stroke-width="${s.size}" stroke-linecap="round" stroke-linejoin="round"/>` + (s.anchors ?? []).map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${s.size}" fill="${s.color}"/>`).join('')
       + (s.label && s.labelAt ? `<text x="${s.labelAt[0]}" y="${s.labelAt[1]}" font-family="system-ui,sans-serif" font-size="${s.labelSize}" text-anchor="middle" dominant-baseline="middle" fill="${s.color}">${esc(s.label)}</text>` : '')
     return `<polygon points="${list(outlineOf(s))}" fill="${s.color}" fill-opacity="${s.kind === 'highlighter' ? 0.35 : 1}"/>`

@@ -38,3 +38,7 @@ aside button:first-of-type{background:var(--accent);color:#fff}
 }
 @media (max-width:340px){.chip{font-size:0;gap:0}nav{gap:0}nav button{width:44px;min-width:0}}
 .layer{display:flex;justify-content:space-between;gap:8px;flex-shrink:0}
+.pager{position:fixed;right:var(--edge);bottom:calc(var(--bottom) + 68px);display:flex;align-items:center;background:#fff;border:1px solid #e3e8f0;border-radius:18px;box-shadow:0 6px 24px rgba(27,42,65,.12)}
+.pager button{font-size:22px}
+.pager span{font-variant-numeric:tabular-nums;padding:0 4px}
+@media (orientation:landscape) and (max-height:520px){.pager{bottom:var(--bottom)}}
