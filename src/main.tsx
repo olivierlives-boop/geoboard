@@ -6,6 +6,8 @@ import { exportPNG, exportSVG, font } from './draw'
 import { importFile, exportPDF } from './files'
 import { axes, curve, tangent, asymptote } from './functions'
 import { view } from './Board'
+import { Capacitor } from '@capacitor/core'
+import Transcribe from './Transcribe'
 import './style.css'
 
 const T = {
@@ -98,11 +100,14 @@ function App() {
         <button onClick={s.redo} disabled={!s.future.length} aria-label={t.redo}><Icon name="redo" /></button>
       </div>
       <div className="bar">
-        <button className="chip" aria-pressed={s.shapeMode} onClick={() => s.set(s.shapeMode ? { shapeMode: false, suggestion: null } : { shapeMode: true, tool: 'pen' })}><Icon name="shapes" />{t.shapes}</button>
+        <button className="chip" aria-pressed={s.shapeMode} onClick={() => s.set(s.shapeMode ? { shapeMode: false, suggestion: null } : { shapeMode: true, inkMode: false, tool: 'pen' })}><Icon name="shapes" />{t.shapes}</button>
+        {Capacitor.isNativePlatform() && <button aria-label="Transcrire" aria-pressed={s.inkMode}
+          onClick={() => s.set(s.inkMode ? { inkMode: false } : { inkMode: true, shapeMode: false, suggestion: null, tool: 'pen' })}>Abc</button>}
         <button onClick={() => setPanel(panel === 'menu' ? null : 'menu')} aria-label="Menu" aria-expanded={panel === 'menu'}><Icon name="more" /></button>
       </div>
     </header>
     <Proposal t={t} />
+    <Transcribe />
     {!panel && (s.tool === 'angle' || s.tool === 'point' || s.tool === 'midpoint' || s.tool === 'perpendicular' || s.tool === 'parallel') &&
       <aside>{s.tool === 'angle' ? t.hint : s.tool === 'point' ? t.hPoint : s.tool === 'midpoint' ? t.hMid : s.reference ? t.hThrough : t.hRef}</aside>}
     <ImageBar label={t.remove} />
