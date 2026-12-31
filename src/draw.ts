@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core'
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import { getStroke } from 'perfect-freehand'
 import { useBoard, type Stroke } from './store'
 
@@ -107,8 +110,22 @@ export async function render(strokes: Stroke[]) {
   return c
 }
 export function download(blob: Blob, name: string) {
+  if (Capacitor.isNativePlatform()) return void share(blob, name).catch((e) => {
+    if (!/cancel/i.test(String(e?.message))) window.alert(`Export impossible : ${e?.message ?? e}`)
+  })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+// dans l'application Android : on enregistre le fichier puis on ouvre le menu de partage
+async function share(blob: Blob, name: string) {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1])
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+  const { uri } = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache })
+  await Share.share({ title: name, files: [uri] })
 }
 export async function exportPNG(strokes: Stroke[]) {
   const c = await render(strokes)
