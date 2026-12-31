@@ -3,7 +3,7 @@ import type { ShapeName } from './shapes'
 import Dexie, { type Table } from 'dexie'
 
 export type Tool = 'pen' | 'highlighter' | 'eraser' | 'hand' | 'text' | 'select' | 'segment' | 'compass' | 'angle' | 'point' | 'midpoint' | 'perpendicular' | 'parallel'
-export type Stroke = { kind: 'pen' | 'highlighter' | 'shape' | 'text' | 'image' | 'axes'; page?: number; src?: string; color: string; size: number; points: number[][]; text?: string; anchors?: number[][]; label?: string; labelAt?: number[]; labelSize?: number; dash?: boolean; layer?: number }
+export type Stroke = { kind: 'pen' | 'highlighter' | 'shape' | 'text' | 'image' | 'axes'; page?: number; src?: string; color: string; size: number; points: number[][]; text?: string; anchors?: number[][]; label?: string; labelAt?: number[]; labelSize?: number; auto?: boolean; dash?: boolean; layer?: number }
 export const visible = (strokes: Stroke[], hidden: number[]) => strokes.filter((s) => (s.page ?? 0) === useBoard.getState().page && !hidden.includes(s.layer ?? 0))
 export type Suggestion = { original: Stroke; shape: Stroke; name: ShapeName }
 export type Editing = { x: number; y: number; left: number; top: number; size: number; px: number; color: string }

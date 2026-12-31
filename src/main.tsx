@@ -8,6 +8,7 @@ import { axes, curve, tangent, asymptote } from './functions'
 import { view } from './Board'
 import { Capacitor } from '@capacitor/core'
 import Transcribe from './Transcribe'
+import { pretty } from './layout'
 import './style.css'
 
 const T = {
@@ -25,7 +26,7 @@ function TextBox({ label }: { label: string }) {
     const s = useBoard.getState()
     if (s.editing !== e) return
     s.set({ editing: null })
-    if (value.trim()) s.commit([...s.strokes, { kind: 'text', color: e.color, size: e.size, points: [[e.x, e.y]], text: value }])
+    if (value.trim()) s.commit([...s.strokes, { kind: 'text', color: e.color, size: e.size, points: [[e.x, e.y]], text: pretty(value) }])
   }
   return <input key={`${e.x},${e.y}`} type="text" className="write" autoFocus placeholder={label} aria-label={label}
     style={{ left: e.left, top: e.top, color: e.color, font: font(e.px) }}
