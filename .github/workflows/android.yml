@@ -16,12 +16,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Clé de signature fixe
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE" || { echo "Secret ANDROID_KEYSTORE manquant"; exit 1; }
+          mkdir -p ~/.android && echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
       - run: npm ci
       - run: npm run build
       - run: npx cap add android
       - run: chmod +x gradlew && ./gradlew assembleDebug
         working-directory: android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: geoboard-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
