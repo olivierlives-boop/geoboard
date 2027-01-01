@@ -9,6 +9,7 @@ import { view } from './Board'
 import { Capacitor } from '@capacitor/core'
 import Transcribe from './Transcribe'
 import { pretty } from './layout'
+import { Recorder, Player, openLesson, type Lesson } from './Lesson'
 import './style.css'
 
 const T = {
@@ -67,6 +68,8 @@ const Icon = ({ name }: { name: keyof typeof icons }) => <svg viewBox="0 0 24 24
 function App() {
   const s = useBoard(), t = T[s.lang]
   const [panel, setPanel] = useState<'style' | 'menu' | 'geo' | null>(null)
+  const [recording, setRecording] = useState(false)
+  const [lesson, setLesson] = useState<Lesson | null>(null)
   const fail = () => window.alert(t.fail)
   const run = (action: () => unknown) => () => { setPanel(null); Promise.resolve(action()).catch(fail) }
   const graph = (withCurve: boolean) => {
@@ -109,6 +112,8 @@ function App() {
     </header>
     <Proposal t={t} />
     <Transcribe />
+    {recording && <Recorder onStop={() => setRecording(false)} />}
+    {lesson && <Player lesson={lesson} onClose={() => setLesson(null)} />}
     {!panel && (s.tool === 'angle' || s.tool === 'point' || s.tool === 'midpoint' || s.tool === 'perpendicular' || s.tool === 'parallel') &&
       <aside>{s.tool === 'angle' ? t.hint : s.tool === 'point' ? t.hPoint : s.tool === 'midpoint' ? t.hMid : s.reference ? t.hThrough : t.hRef}</aside>}
     <ImageBar label={t.remove} />
@@ -126,6 +131,11 @@ function App() {
         <button aria-pressed={s.layer === n} onClick={() => s.set({ layer: n, hidden: s.hidden.filter((h) => h !== n), selected: null, reference: null })}>{t.layer} {n + 1}</button>
         <button disabled={s.layer === n} onClick={() => s.set({ hidden: s.hidden.includes(n) ? s.hidden.filter((h) => h !== n) : [...s.hidden, n], selected: null, reference: null })}>{s.hidden.includes(n) ? t.show : t.hide}</button>
       </div>)}
+      <button disabled={recording} onClick={run(() => setRecording(true))}>Enregistrer le cours</button>
+      {!recording && <label className="file">Revoir un cours<input type="file" onChange={(e) => {
+        const file = e.target.files?.[0]; e.target.value = ''
+        if (file) run(async () => setLesson(await openLesson(file)))()
+      }} /></label>}
       <button className="danger" onClick={run(() => s.commit(s.strokes.filter((k) => (k.page ?? 0) !== s.page)))}>{t.clear}</button>
     </div>}
     {panel === 'geo' && <div className="sheet geo">
