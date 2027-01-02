@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Board from './Board'
 import { useBoard, visible, load, type Tool } from './store'
@@ -70,6 +70,14 @@ function App() {
   const [panel, setPanel] = useState<'style' | 'menu' | 'geo' | null>(null)
   const [recording, setRecording] = useState(false)
   const [lesson, setLesson] = useState<Lesson | null>(null)
+  // lien partagé : …/geoboard/?cours=nom ouvre public/cours/nom.json
+  useEffect(() => {
+    const name = new URLSearchParams(location.search).get('cours')?.replace(/\.json$/, '')
+    if (!name || !/^[\w-]+$/.test(name)) return
+    ready.then(() => fetch(`./cours/${name}.json`))
+      .then(async (r) => setLesson(await openLesson(new File([await r.blob()], name))))
+      .catch(() => window.alert('Cours introuvable. Vérifiez le lien et la connexion Internet.'))
+  }, [])
   const fail = () => window.alert(t.fail)
   const run = (action: () => unknown) => () => { setPanel(null); Promise.resolve(action()).catch(fail) }
   const graph = (withCurve: boolean) => {
@@ -167,5 +175,5 @@ function App() {
     </nav>
   </>
 }
-load()
+const ready = load()
 createRoot(document.getElementById('root')!).render(<App />)

@@ -1,0 +1,1 @@
+Déposez ici les cours (.json). Lien : .../geoboard/?cours=NOM (sans .json). Ces fichiers sont publics.
