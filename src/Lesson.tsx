@@ -3,8 +3,9 @@ import { useBoard, visible, type Stroke } from './store'
 import { download } from './draw'
 import { view } from './Board'
 
+type Point = { t: number; p: number[] | null }
 type Frame = { t: number; page: number; ids: number[] }
-export type Lesson = { geoboard: 1; duration: number; audio: string; strokes: Stroke[]; frames: Frame[] }
+export type Lesson = { geoboard: 1; duration: number; audio: string; strokes: Stroke[]; frames: Frame[]; pointer?: Point[] }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const dataUrl = (blob: Blob) => new Promise<string>((ok, ko) => {
@@ -29,10 +30,13 @@ export function Recorder({ onStop }: { onStop: () => void }) {
       const release = () => stream.getTracks().forEach((t) => t.stop())
       if (cancelled) return release()
       const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000 })
-      const chunks: Blob[] = [], ids = new Map<Stroke, number>(), frames: Frame[] = [], start = Date.now()
+      const chunks: Blob[] = [], ids = new Map<Stroke, number>(), frames: Frame[] = [], pointer: Point[] = [], start = Date.now()
       const elapsed = () => (Date.now() - start) / 1000
       const capture = () => {
         const s = useBoard.getState()
+        // positions du pointeur, au plus 20 par seconde
+        const before = pointer[pointer.length - 1], t = elapsed()
+        if (s.laser ? !before?.p || (t - before.t >= 0.05 && s.laser.join() !== before.p.join()) : !!before?.p) pointer.push({ t, p: s.laser })
         const next = visible(s.strokes, s.hidden).map((k) => {
           if (!ids.has(k)) ids.set(k, ids.size)
           return ids.get(k)!
@@ -49,7 +53,7 @@ export function Recorder({ onStop }: { onStop: () => void }) {
         cleanup()
         try {
           const audio = await dataUrl(new Blob(chunks, { type: recorder.mimeType }))
-          const lesson: Lesson = { geoboard: 1, duration, audio, strokes: [...ids.keys()], frames }
+          const lesson: Lesson = { geoboard: 1, duration, audio, strokes: [...ids.keys()], frames, pointer }
           download(new Blob([JSON.stringify(lesson)], { type: 'application/json' }), `cours-${new Date().toISOString().slice(0, 16).replace(/:/g, 'h')}.json`)
         } catch { window.alert('Impossible d’enregistrer le cours.') }
         onStop()
@@ -70,6 +74,9 @@ export function Player({ lesson, onClose }: { lesson: Lesson; onClose: () => voi
   const shown = useRef<Frame | null>(null)
   const show = (t: number) => {
     setTime(t)
+    let p: number[] | null = null
+    for (const k of lesson.pointer ?? []) { if (k.t > t) break; p = k.p }
+    if (p !== useBoard.getState().laser) useBoard.setState({ laser: p })
     const frame = [...lesson.frames].reverse().find((f) => f.t <= t) ?? lesson.frames[0]
     if (!frame || frame === shown.current) return
     shown.current = frame
@@ -79,7 +86,7 @@ export function Player({ lesson, onClose }: { lesson: Lesson; onClose: () => voi
     const { strokes, page, pages, hidden, past, future } = useBoard.getState()
     const before = { ...view }
     // cadrage : tout le cours doit tenir sur l'écran de l'élève
-    const all = lesson.strokes.flatMap((s) => s.points)
+    const all = [...lesson.strokes.flatMap((s) => s.points), ...(lesson.pointer ?? []).flatMap((k) => (k.p ? [k.p] : []))]
     if (all.length) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
       for (const [x, y] of all) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
@@ -90,9 +97,15 @@ export function Player({ lesson, onClose }: { lesson: Lesson; onClose: () => voi
     show(0)
     return () => {
       Object.assign(view, before)
-      useBoard.setState({ strokes: [...strokes], page, pages, hidden, past, future })
+      useBoard.setState({ laser: null, strokes: [...strokes], page, pages, hidden, past, future })
     }
   }, [])
+  // pendant la lecture, suivi image par image pour un pointeur fluide
+  useEffect(() => {
+    if (!playing) return
+    let frame = requestAnimationFrame(function follow() { show(audio.current!.currentTime); frame = requestAnimationFrame(follow) })
+    return () => cancelAnimationFrame(frame)
+  }, [playing])
   const toggle = () => { const a = audio.current!; if (a.paused) a.play().catch(() => window.alert('Ce navigateur ne peut pas lire le son.')); else a.pause() }
   return <div className="player">
     <audio ref={audio} src={lesson.audio} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => show(e.currentTarget.currentTime)} />

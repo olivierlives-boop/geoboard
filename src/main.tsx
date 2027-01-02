@@ -165,6 +165,8 @@ function App() {
         aria-pressed={s.color === c} onClick={() => s.set({ color: c })} />)}</div>
       <input type="range" min="2" max="14" value={s.size} aria-label={t.size} onChange={(e) => s.set({ size: +e.target.value })} />
     </div>}
+    <button className="laser" aria-label="Pointeur" aria-pressed={s.tool === 'laser'}
+      onClick={() => { setPanel(null); s.set(s.tool === 'laser' ? { tool: 'pen', laser: null } : { tool: 'laser' }) }}><span /> Pointer</button>
     <nav className="bar">
       {(['pen', 'highlighter', 'eraser', 'text', 'select'] as const).map((k) =>
         <button key={k} aria-label={t[k]} title={t[k]} aria-pressed={s.tool === k} onClick={() => { setPanel(null); s.set({ tool: k }) }}><Icon name={k} /></button>)}

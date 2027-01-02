@@ -16,12 +16,13 @@ export default function Board() {
     const layer = document.createElement('canvas'), back = layer.getContext('2d')!
     let downAt = { x: 0, y: 0 }
     let origin: number[] | null = null
+    let fade = 0
     let cached: Stroke[] | null = null, stamp = ''
 
     // le tableau validé est mis en cache : pendant un tracé, seul le trait en cours est redessiné
     const paint = () => {
       frame = 0
-      const d = devicePixelRatio, { strokes, selected, tool, reference, hidden, page } = useBoard.getState()
+      const d = devicePixelRatio, { laser, strokes, selected, tool, reference, hidden, page } = useBoard.getState()
       const key = [view.x, view.y, view.z, c.width, c.height, d, loaded, `h${hidden}`, `p${page}`].join()
       if (strokes !== cached || key !== stamp) {
         cached = strokes; stamp = key
@@ -39,6 +40,12 @@ export default function Board() {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(layer, 0, 0)
       ctx.setTransform(d * view.z, 0, 0, d * view.z, d * view.x, d * view.y)
       if (live) drawStroke(ctx, live, true)
+      if (laser) {
+        // halo puis point rouge, de taille constante à l'écran
+        for (const [r, color] of [[18, 'rgba(229,32,59,.25)'], [7, '#e5203b']] as const) {
+          ctx.fillStyle = color; ctx.beginPath(); ctx.arc(laser[0], laser[1], r / view.z, 0, 7); ctx.fill()
+        }
+      }
       if (reference) {
         ctx.strokeStyle = '#f4b400'; ctx.lineWidth = 6 / view.z
         ctx.beginPath(); ctx.moveTo(reference[0][0], reference[0][1]); ctx.lineTo(reference[1][0], reference[1][1]); ctx.stroke()
@@ -73,6 +80,7 @@ export default function Board() {
           shape: { ...live, kind: 'shape', points: found.points } } })
       }
       if (before && before !== s.strokes) s.commit(s.strokes, before)
+      if (s.tool === 'laser') fade = window.setTimeout(() => useBoard.setState({ laser: null }), 1200)
       live = null; before = null; drag = null; origin = null; drawer = -1; redraw()
     }
     const down = (e: PointerEvent) => {
@@ -82,7 +90,7 @@ export default function Board() {
       if (e.pointerType === 'pen') penSeen = true
       // deux doigts : on abandonne le trait et on zoome
       if (pointers.size > 1) {
-        if (e.pointerType === 'touch') { live = null; drag = null; origin = null; if (before) useBoard.setState({ strokes: before }); before = null; drawer = -1; redraw() }
+        if (e.pointerType === 'touch') { live = null; drag = null; origin = null; useBoard.setState({ laser: null }); if (before) useBoard.setState({ strokes: before }); before = null; drawer = -1; redraw() }
         return
       }
       const { tool, color, size, strokes } = useBoard.getState()
@@ -90,6 +98,7 @@ export default function Board() {
       if (tool === 'hand' || e.button === 1 || (penSeen && e.pointerType === 'touch')) return
       if (['text', 'angle', 'point', 'midpoint', 'perpendicular', 'parallel'].includes(tool)) return
       drawer = e.pointerId
+      if (tool === 'laser') { clearTimeout(fade); useBoard.setState({ laser: world(e).slice(0, 2) }); return }
       if (tool === 'select') {
         const [x, y] = world(e), { selected } = useBoard.getState()
         const corner = selected && strokes.includes(selected) && Math.hypot(x - selected.points[1][0], y - selected.points[1][1]) < 22 / view.z
@@ -109,7 +118,8 @@ export default function Board() {
       if (!prev) return
       const now = { x: e.offsetX, y: e.offsetY }
       if (e.pointerId === drawer) {
-        if (origin) {
+        if (useBoard.getState().tool === 'laser') useBoard.setState({ laser: world(e).slice(0, 2) })
+        else if (origin) {
           const { tool, color, size, strokes, lang } = useBoard.getState(), end = snap(world(e), shown(), view.z)
           live = Math.hypot(end[0] - origin[0], end[1] - origin[1]) > 8 / view.z
             ? figure(tool as 'segment' | 'compass', origin, end, color, size, view.z, lang) : null

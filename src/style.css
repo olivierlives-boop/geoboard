@@ -46,3 +46,8 @@ aside button:first-of-type{background:var(--accent);color:#fff}
 .player{position:fixed;inset:0;z-index:5;touch-action:none}
 .controls{position:absolute;left:var(--edge);right:var(--edge);bottom:var(--bottom);display:flex;gap:6px;align-items:center;padding:6px 10px;background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(27,42,65,.18);font-variant-numeric:tabular-nums}
 .controls input{flex:1;min-width:0}
+.laser{position:fixed;left:var(--edge);bottom:calc(var(--bottom) + 68px);height:46px;background:#fff;border:1px solid #e3e8f0;border-radius:18px;box-shadow:0 6px 24px rgba(27,42,65,.12);padding:0 14px}
+.laser span{width:12px;height:12px;border-radius:50%;background:#e5203b;box-shadow:0 0 0 4px rgba(229,32,59,.25)}
+.laser[aria-pressed=true]{background:#e5203b}
+.laser[aria-pressed=true] span{background:#fff}
+@media (orientation:landscape) and (max-height:520px){.laser{left:74px;bottom:var(--bottom)}}
