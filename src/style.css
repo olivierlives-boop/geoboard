@@ -51,3 +51,6 @@ aside button:first-of-type{background:var(--accent);color:#fff}
 .laser[aria-pressed=true]{background:#e5203b}
 .laser[aria-pressed=true] span{background:#fff}
 @media (orientation:landscape) and (max-height:520px){.laser{left:74px;bottom:var(--bottom)}}
+.live{position:fixed;left:50%;top:calc(var(--top) + 60px);transform:translateX(-50%);z-index:6;display:flex;gap:6px;align-items:center;width:max-content;max-width:calc(100% - 24px);padding:4px 6px 4px 14px;background:#1b2a41;color:#fff;border-radius:18px}
+.live button{color:#fff;background:rgba(255,255,255,.14)}
+.player .live{top:var(--top)}

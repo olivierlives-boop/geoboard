@@ -10,6 +10,7 @@ import { Capacitor } from '@capacitor/core'
 import Transcribe from './Transcribe'
 import { pretty } from './layout'
 import { Recorder, Player, openLesson, type Lesson } from './Lesson'
+import Live, { type LiveRole } from './Live'
 import './style.css'
 
 const T = {
@@ -78,6 +79,10 @@ function App() {
       .then(async (r) => setLesson(await openLesson(new File([await r.blob()], name))))
       .catch(() => window.alert('Cours introuvable. Vérifiez le lien et la connexion Internet.'))
   }, [])
+  const [live, setLive] = useState<LiveRole | null>(() => {
+    const code = new URLSearchParams(location.search).get('direct')
+    return code ? { teacher: false, key: code } : null
+  })
   const fail = () => window.alert(t.fail)
   const run = (action: () => unknown) => () => { setPanel(null); Promise.resolve(action()).catch(fail) }
   const graph = (withCurve: boolean) => {
@@ -120,6 +125,7 @@ function App() {
     </header>
     <Proposal t={t} />
     <Transcribe />
+    {live && <Live role={live} onClose={() => setLive(null)} />}
     {recording && <Recorder onStop={() => setRecording(false)} />}
     {lesson && <Player lesson={lesson} onClose={() => setLesson(null)} />}
     {!panel && (s.tool === 'angle' || s.tool === 'point' || s.tool === 'midpoint' || s.tool === 'perpendicular' || s.tool === 'parallel') &&
@@ -144,6 +150,10 @@ function App() {
         const file = e.target.files?.[0]; e.target.value = ''
         if (file) run(async () => setLesson(await openLesson(file)))()
       }} /></label>}
+      {!live && <button onClick={run(() => {
+        const key = window.prompt('Mot de passe formateur')
+        if (key) setLive({ teacher: true, key })
+      })}>Classe en direct</button>}
       <button className="danger" onClick={run(() => s.commit(s.strokes.filter((k) => (k.page ?? 0) !== s.page)))}>{t.clear}</button>
     </div>}
     {panel === 'geo' && <div className="sheet geo">
