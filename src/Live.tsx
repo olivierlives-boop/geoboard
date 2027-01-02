@@ -4,30 +4,51 @@ import { useBoard, type Stroke } from './store'
 import { view } from './Board'
 
 export type LiveRole = { teacher: boolean; key: string }
+type Student = { id: string; name: string; hand: boolean; speaks: boolean }
 type Message = { add: Record<number, Stroke>; ids: number[]; frame: number[]; full?: boolean }
 
-async function access(role: LiveRole) {
+async function call(body: object) {
   const { server } = await (await fetch('./live.json', { cache: 'no-store' })).json()
   if (!server) throw new Error('adresse du service absente de live.json')
   const r = await fetch(server, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(role.teacher ? { motDePasse: role.key } : { code: role.key }) })
+    body: JSON.stringify(body) })
   if (!r.ok) throw new Error(r.status === 403 ? 'mot de passe ou code refusé' : `service d’accès (${r.status})`)
-  return r.json() as Promise<{ url: string; token: string }>
+  return r
 }
 
 export default function Live({ role, onClose }: { role: LiveRole; onClose: () => void }) {
   const [status, setStatus] = useState('Connexion…')
-  const [muted, setMuted] = useState(true)
+  const [name, setName] = useState(() => { try { return localStorage.getItem('prenom') ?? '' } catch { return '' } })
+  const [joined, setJoined] = useState(role.teacher)
+  const [muted, setMuted] = useState(false)
+  const [hand, setHand] = useState(false)
+  const [allowed, setAllowed] = useState(false)
+  const [mic, setMic] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [students, setStudents] = useState<Student[]>([])
+  const hands = useRef(new Set<string>())
+  const free = useRef(false)
+  const refresh = useRef(() => {})
+
+  const grant = async (id: string, allow: boolean) => {
+    hands.current.delete(id); refresh.current()
+    await call({ motDePasse: role.key, parole: { identite: id, autorise: allow } }).catch((e) => window.alert(e.message))
+  }
+  const everyone = (allow: boolean) => {
+    free.current = allow; setOpen(allow); hands.current.clear()
+    room.current?.remoteParticipants.forEach((p) => void grant(p.identity, allow))
+  }
   const room = useRef<Room | null>(null)
 
   useEffect(() => {
+    if (!joined) return
     let over = false
     const stops: (() => void)[] = []
     let saved: Pick<ReturnType<typeof useBoard.getState>, 'strokes' | 'page' | 'hidden' | 'past' | 'future'> | null = null
     const before = { ...view }
     const start = async () => {
       await new Promise((ok) => setTimeout(ok, 300)) // laisse le tableau local se charger
-      const [{ Room, RoomEvent, Track }, { url, token }] = await Promise.all([import('livekit-client'), access(role)])
+      const [{ Room, RoomEvent, Track }, { url, token }] = await Promise.all([import('livekit-client'), call(role.teacher ? { motDePasse: role.key } : { code: role.key, nom: name }).then((r) => r.json() as Promise<{ url: string; token: string }>)])
       if (over) return
       const { strokes, page, hidden, past, future } = useBoard.getState()
       saved = { strokes, page, hidden, past, future }
@@ -55,11 +76,25 @@ export default function Live({ role, onClose }: { role: LiveRole; onClose: () =>
         queue = queue.then(() => r.localParticipant.sendText(JSON.stringify(message), { topic: 'board', destinationIdentities: to ? [to] : undefined }))
           .then(() => {}).catch(() => setStatus('Envoi interrompu'))
       }
-      const count = () => setStatus(`En direct · ${r.remoteParticipants.size} élève(s)`)
+      const count = () => {
+        setStatus(`En direct · ${r.remoteParticipants.size} élève(s)`)
+        setStudents([...r.remoteParticipants.values()].map((p) => ({ id: p.identity, name: p.name || p.identity,
+          hand: hands.current.has(p.identity), speaks: !!p.permissions?.canPublish })))
+      }
+      refresh.current = count
+      // tout le monde entend les micros ouverts
+      r.on(RoomEvent.TrackSubscribed, (track) => { if (track.kind === Track.Kind.Audio) document.body.append(track.attach()) })
+        .on(RoomEvent.TrackUnsubscribed, (track) => { track.detach().forEach((e) => e.remove()); document.querySelectorAll('audio').forEach((a) => { if (!a.srcObject && !a.src) a.remove() }) })
+        .on(RoomEvent.AudioPlaybackStatusChanged, () => setMuted(!r.canPlaybackAudio))
 
       if (role.teacher) {
-        r.on(RoomEvent.ParticipantConnected, count).on(RoomEvent.ParticipantDisconnected, count)
-          .on(RoomEvent.DataReceived, (_, who, __, topic) => { if (topic === 'hello' && who) send(who.identity) })
+        r.on(RoomEvent.ParticipantConnected, (p) => { count(); if (free.current) void grant(p.identity, true) })
+          .on(RoomEvent.ParticipantDisconnected, (p) => { hands.current.delete(p.identity); count() })
+          .on(RoomEvent.ParticipantPermissionsChanged, count)
+          .on(RoomEvent.DataReceived, (data, who, __, topic) => {
+            if (topic === 'hello' && who) send(who.identity)
+            if (topic === 'hand' && who) { hands.current[decoder.decode(data) === '1' ? 'add' : 'delete'](who.identity); count() }
+          })
       } else {
         r.registerTextStreamHandler('board', (reader, info) => {
           if (info.identity !== 'prof') return
@@ -74,12 +109,17 @@ export default function Live({ role, onClose }: { role: LiveRole; onClose: () =>
           }).catch(() => {})
         })
         r.on(RoomEvent.DataReceived, (data, who, _, topic) => { if (topic === 'laser' && who?.identity === 'prof') useBoard.setState({ laser: JSON.parse(decoder.decode(data)) }) })
-          .on(RoomEvent.TrackSubscribed, (track) => { if (track.kind === Track.Kind.Audio) document.body.append(track.attach()) })
-          .on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((e) => e.remove()))
+          .on(RoomEvent.ParticipantPermissionsChanged, (_, p) => {
+            if (p !== r.localParticipant) return
+            const can = !!p.permissions?.canPublish
+            setAllowed(can); setHand(false)
+            if (!can) { setMic(false); void p.setMicrophoneEnabled(false).catch(() => {}) }
+          })
           // le formateur est parti : on se déconnecte pour ne pas consommer de minutes
           .on(RoomEvent.ParticipantDisconnected, (p) => { if (p.identity === 'prof') { setStatus('Le cours est terminé'); r.disconnect() } })
       }
       await r.connect(url, token)
+      void r.startAudio().catch(() => setMuted(true))
       if (over) return void r.disconnect()
       if (role.teacher) {
         await r.localParticipant.setMicrophoneEnabled(true).catch(() => window.alert('Micro inaccessible : les élèves ne vous entendront pas.'))
@@ -115,12 +155,35 @@ export default function Live({ role, onClose }: { role: LiveRole; onClose: () =>
       void room.current?.disconnect()
       if (!role.teacher && saved) { Object.assign(view, before); useBoard.setState({ ...saved, strokes: [...saved.strokes], laser: null }) }
     }
-  }, [])
+  }, [joined])
+
+  const raise = () => {
+    void room.current?.localParticipant.publishData(new TextEncoder().encode(hand ? '0' : '1'), { topic: 'hand', reliable: true })
+    setHand(!hand)
+  }
+  const toggleMic = () => room.current?.localParticipant.setMicrophoneEnabled(!mic).then(() => setMic(!mic))
+    .catch(() => window.alert('Micro inaccessible : autorisez-le dans le navigateur.'))
+  const join = () => {
+    if (!name.trim()) return
+    try { localStorage.setItem('prenom', name.trim()) } catch { /* stockage indisponible */ }
+    setJoined(true)
+  }
 
   const bar = <div className="live">
-    <span>{status}</span>
-    {!role.teacher && muted && <button onClick={() => { void room.current?.startAudio(); setMuted(false) }}>🔊 Activer le son</button>}
+    {!joined ? <>
+      <input value={name} maxLength={24} placeholder="Votre prénom" aria-label="Votre prénom" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && join()} />
+      <button onClick={join}>Rejoindre</button>
+    </> : <span>{status}</span>}
+    {muted && <button onClick={() => { void room.current?.startAudio(); setMuted(false) }}>🔊 Activer le son</button>}
+    {!role.teacher && joined && (allowed
+      ? <button aria-pressed={mic} onClick={toggleMic}>{mic ? '🎤 Couper mon micro' : '🎤 Parler'}</button>
+      : <button aria-pressed={hand} onClick={raise}>{hand ? '✋ Baisser la main' : '✋ Lever la main'}</button>)}
     <button onClick={onClose}>{role.teacher ? 'Terminer' : 'Quitter'}</button>
+    {role.teacher && <div className="people">
+      <button onClick={() => everyone(!open)}>{open ? 'Couper tous les micros' : 'Micros libres'}</button>
+      {students.filter((p) => p.hand || p.speaks).map((p) => <button key={p.id} onClick={() => grant(p.id, !p.speaks)}>
+        {p.speaks ? `🎤 ${p.name} · retirer` : `✋ ${p.name} · donner la parole`}</button>)}
+    </div>}
   </div>
   return role.teacher ? bar : <div className="player">{bar}</div>
 }

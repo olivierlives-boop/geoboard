@@ -54,5 +54,8 @@ aside button:first-of-type{background:var(--accent);color:#fff}
 .live{position:fixed;left:50%;top:calc(var(--top) + 60px);transform:translateX(-50%);z-index:6;display:flex;gap:6px;align-items:center;width:max-content;max-width:calc(100% - 24px);padding:4px 6px 4px 14px;background:#1b2a41;color:#fff;border-radius:18px}
 .live button{color:#fff;background:rgba(255,255,255,.14)}
 .player .live{top:var(--top)}
-body:has(.live) aside{top:calc(var(--top) + 118px)}
-body:has(.live) .rec{top:calc(var(--top) + 176px)}
+.live{flex-wrap:wrap;justify-content:center;padding:6px 10px}
+.live input{width:130px;min-height:40px;border:0;border-radius:10px;padding:0 10px;font:inherit}
+.live button[aria-pressed=true]{background:#2456e6}
+.people{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;width:100%;max-height:30vh;overflow:auto}
+body:has(.live) aside{top:auto;bottom:calc(var(--bottom) + 128px)}
